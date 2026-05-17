@@ -394,8 +394,58 @@ section {
     gap: 10px;
 }
 
-.analytics-note {
-    margin-top: 16px;
+.testimonials-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.testimonials-header p {
+    max-width: 760px;
+}
+
+.testimonial-card {
+    display: grid;
+    gap: 10px;
+}
+
+.testimonial-quote {
+    font-size: 16px;
+    color: var(--text);
+    margin-bottom: 0;
+}
+
+.testimonial-meta {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 0;
+}
+
+.testimonial-form-card[hidden] {
+    display: none !important;
+}
+
+.testimonial-form-card {
+    display: grid;
+    gap: 16px;
+}
+
+.checkbox-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.checkbox-row input {
+    width: auto;
+    margin-top: 4px;
+}
+
+.testimonial-status {
+    margin-top: 6px;
 }
 
 .highlight {
