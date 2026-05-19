@@ -1,0 +1,511 @@
+{
+  "id": "hNfa3PIxeexfDGE2",
+  "name": "drpablo-reviews",
+  "active": true,
+  "isArchived": false,
+  "description": "Receives patient review submissions, validates and normalizes them, stores only new rows in drpablo_reviews, sends Discord notifications only for new reviews, and returns JSON responses.",
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodes": [
+    {
+      "id": "7e3f14e6-809d-472b-b8b0-742344e56bb8",
+      "name": "Reviews Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 192],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "drpablo-reviews",
+        "authentication": "none",
+        "responseMode": "responseNode"
+      },
+      "webhookId": "a1c716d9-878b-410b-bb75-770affb5eba9"
+    },
+    {
+      "id": "4daabb02-11ae-4f23-9bf4-5ac03d25b33f",
+      "name": "Normalize and Validate Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [224, 192],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const input = $input.first();\nconst body = input?.json?.body ?? {};\n\nconst allowedClinics = ['Clínica Las Condes', 'Clínica Dávila', 'Otro'];\n\nconst cleanString = (value) => String(value ?? '').trim();\n\nconst normalizeBoolean = (value) => {\n    if (value === true) return true;\n    if (value === false) return false;\n    if (typeof value === 'string') {\n        const normalized = value.trim().toLowerCase();\n        return ['true', '1', 'yes', 'si', 'sí', 'on'].includes(normalized);\n    }\n    if (typeof value === 'number') {\n        return value === 1;\n    }\n    return false;\n};\n\nconst name = cleanString(body.name);\nconst clinic = cleanString(body.clinic);\nconst other_clinic_input = cleanString(body.other_clinic ?? body.otherClinic);\nconst rating = Number(body.rating);\nconst review = cleanString(body.review);\nconst consent = normalizeBoolean(body.consent);\nconst source = cleanString(body.source) || 'website';\nconst created_at = new Date().toISOString();\n\nconst errors = [];\n\nif (!name) errors.push('El nombre es obligatorio');\nif (!allowedClinics.includes(clinic)) errors.push('La clínica no es válida');\nif (clinic === 'Otro' && !other_clinic_input) errors.push('Debes especificar la clínica');\nif (!Number.isInteger(rating) || rating < 1 || rating > 5) errors.push('La calificación debe ser un entero entre 1 y 5');\nif (review.length < 10) errors.push('La reseña debe tener al menos 10 caracteres');\nif (consent !== true) errors.push('Debes aceptar el consentimiento');\n\nconst other_clinic = clinic === 'Otro' ? other_clinic_input : '';\n\nconst fingerprintBase = [\n    name.toLowerCase(),\n    clinic.toLowerCase(),\n    String(rating),\n    review.toLowerCase(),\n].join(' | ');\n\nlet hash = 0;\nfor (let index = 0; index < fingerprintBase.length; index++) {\n    hash = ((hash << 5) - hash) + fingerprintBase.charCodeAt(index);\n    hash |= 0;\n}\n\nconst fingerprint = `fp_${Math.abs(hash)}`;\n\nreturn [\n    {\n        json: {\n            created_at,\n            name,\n            clinic,\n            other_clinic,\n            rating,\n            review,\n            consent,\n            source,\n            fingerprint,\n            is_valid: errors.length === 0,\n            errors,\n        },\n    },\n];"
+      },
+      "output": [
+        {
+          "created_at": "2026-05-19T02:30:00.000Z",
+          "name": "María Pérez",
+          "clinic": "Clínica Las Condes",
+          "other_clinic": "",
+          "rating": 5,
+          "review": "Excelente atención y muy buen trato.",
+          "consent": true,
+          "source": "website",
+          "fingerprint": "fp_123456789",
+          "is_valid": true,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "id": "a37cdbe7-b353-4d57-b267-2a8fd866c470",
+      "name": "Valid Submission?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [448, 192],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": true
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {
+          "ignoreCase": true,
+          "looseTypeValidation": false
+        }
+      },
+      "output": [
+        {
+          "json": {
+            "branch": "true"
+          }
+        },
+        {
+          "json": {
+            "branch": "false"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cb90bab8-64dd-4a2d-a6eb-7034b7b3d6db",
+      "name": "Upsert Review Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [672, 96],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "kw5AF6iirM5EtHOL"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "fingerprint",
+              "condition": "eq",
+              "keyValue": "={{ $json.fingerprint }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "created_at": "={{ $json.created_at }}",
+            "name": "={{ $json.name }}",
+            "clinic": "={{ $json.clinic }}",
+            "other_clinic": "={{ $json.other_clinic }}",
+            "rating": "={{ $json.rating }}",
+            "review": "={{ $json.review }}",
+            "consent": "={{ $json.consent }}",
+            "source": "={{ $json.source }}",
+            "fingerprint": "={{ $json.fingerprint }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "clinic",
+              "displayName": "clinic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "other_clinic",
+              "displayName": "other_clinic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "rating",
+              "displayName": "rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review",
+              "displayName": "review",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fingerprint",
+              "displayName": "fingerprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "output": [
+        {
+          "id": 10,
+          "created_at": "2026-05-19T02:30:00.000Z",
+          "name": "María Pérez",
+          "clinic": "Clínica Las Condes",
+          "other_clinic": "",
+          "rating": 5,
+          "review": "Excelente atención y muy buen trato.",
+          "consent": true,
+          "source": "website",
+          "fingerprint": "fp_123456789",
+          "createdAt": "2026-05-19T02:30:01.000Z",
+          "updatedAt": "2026-05-19T02:30:01.000Z"
+        }
+      ]
+    },
+    {
+      "id": "a304cf24-857e-4b7c-bc42-647ca81b3c85",
+      "name": "Detect New Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [896, 96],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const item = $input.first().json;\nconst isNewReview = item.id && String(item.createdAt ?? '') === String(item.updatedAt ?? '');\n\nreturn [{\n    json: {\n        ...item,\n        is_new_review: Boolean(isNewReview),\n    },\n}];"
+      },
+      "output": [
+        {
+          "id": 10,
+          "created_at": "2026-05-19T02:30:00.000Z",
+          "createdAt": "2026-05-19T02:30:00.000Z",
+          "updatedAt": "2026-05-19T02:30:00.000Z",
+          "name": "María Pérez",
+          "clinic": "Clínica Las Condes",
+          "other_clinic": "",
+          "rating": 5,
+          "review": "Excelente atención y muy buen trato.",
+          "consent": true,
+          "source": "website",
+          "fingerprint": "fp_123456789",
+          "is_new_review": true
+        }
+      ]
+    },
+    {
+      "id": "f0970ac2-82e0-4077-888c-803ae2ae6e87",
+      "name": "New Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [1120, 96],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_new_review }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": true
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {
+          "ignoreCase": true,
+          "looseTypeValidation": false
+        }
+      },
+      "output": [
+        {
+          "json": {
+            "branch": "true"
+          }
+        },
+        {
+          "json": {
+            "branch": "false"
+          }
+        }
+      ]
+    },
+    {
+      "id": "6215a546-7798-4984-b3c3-000ca5279c1b",
+      "name": "Send Discord Notification",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [1344, 0],
+      "credentials": {
+        "discordBotApi": {
+          "id": "ZubOynwehvVJj9S0",
+          "name": "Discord Bot account"
+        }
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "authentication": "botToken",
+        "guildId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1306012885390200943"
+        },
+        "sendTo": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1501682978202321017"
+        },
+        "content": "=🩺 Nueva reseña recibida para Dr. Pablo Henríquez Caamaño\n\nNombre: {{ $(\"Normalize and Validate Review\").item.json.name }}\nClínica: {{ $(\"Normalize and Validate Review\").item.json.clinic }}\nOtra clínica: {{ $(\"Normalize and Validate Review\").item.json.other_clinic || \"—\" }}\nCalificación: {{ $(\"Normalize and Validate Review\").item.json.rating }}/5\nReseña: {{ $(\"Normalize and Validate Review\").item.json.review }}\nFuente: {{ $(\"Normalize and Validate Review\").item.json.source }}\nFecha: {{ $(\"Normalize and Validate Review\").item.json.created_at }}",
+        "options": {
+          "tts": false
+        }
+      },
+      "webhookId": "e731d678-38c2-46f0-8178-c7f4d54ef2c9"
+    },
+    {
+      "id": "bcf9a47a-920d-46ba-8684-366fc1a30c67",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1568, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, message: \"Reseña recibida correctamente\" } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "output": [
+        {
+          "ok": true,
+          "message": "Reseña recibida correctamente"
+        }
+      ]
+    },
+    {
+      "id": "a18009be-7ae6-4934-8617-bd5d648d7635",
+      "name": "Respond Duplicate Review",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1344, 192],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, message: \"Reseña ya recibida previamente\" } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "output": [
+        {
+          "ok": true,
+          "message": "Reseña ya recibida previamente"
+        }
+      ]
+    },
+    {
+      "id": "9976a354-066c-43ac-b97d-22f534d9ff74",
+      "name": "Respond Invalid Review",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [672, 288],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, message: \"Payload inválido\", errors: $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "output": [
+        {
+          "ok": false,
+          "message": "Payload inválido",
+          "errors": ["La reseña debe tener al menos 10 caracteres"]
+        }
+      ]
+    }
+  ],
+  "connections": {
+    "Reviews Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Validate Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize and Validate Review": {
+      "main": [
+        [
+          {
+            "node": "Valid Submission?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Submission?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Review Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Review Row": {
+      "main": [
+        [
+          {
+            "node": "Detect New Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect New Review": {
+      "main": [
+        [
+          {
+            "node": "New Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Review?": {
+      "main": [
+        [
+          {
+            "node": "Send Discord Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Duplicate Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Discord Notification": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

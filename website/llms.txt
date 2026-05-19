@@ -1,0 +1,34 @@
+# Dr. Pablo Henriquez Caamaño
+
+Site language: Spanish (Chile)
+Primary topic: evaluation of tinnitus, acúfenos, and ear noise symptoms in Santiago de Chile.
+
+## What this site is for
+- Otolaryngology landing page focused on medical evaluation for tinnitus, acúfenos, zumbido en el oído, pitido en el oído, and ruido en el oído.
+- Primary conversion goal: appointment booking.
+- Medical tone should stay credible, local, and avoid guaranteed-cure claims.
+
+## Key context
+- Doctor: Dr. Pablo Henriquez Caamaño
+- Specialty: Otorrinolaringología
+- City: Santiago de Chile
+- Clinics: Clínica Dávila and Clínica Las Condes
+
+## Important page
+- Home: `./index.html`
+
+## Important booking links
+- Clínica Las Condes: https://reserva.clinicalascondes.cl/AgendaWeb/reserva-horas
+- Clínica Dávila: https://www.davila.cl/henriquez-caamano-pablo/
+
+## Useful page sections on the home page
+- Hero section: tinnitus and acúfenos evaluation
+- Reserva tu evaluación: booking options by clinic
+- ¿Qué es el tinnitus o acúfeno?: symptom definition
+- Evaluación y opciones de manejo: clinical approach
+- Preguntas frecuentes: FAQ content for search intent
+
+## SEO notes
+- Prefer local intent queries like "otorrinolaringólogo Santiago".
+- Prefer patient wording and medical synonyms together.
+- Keep claims conservative and medically accurate.
